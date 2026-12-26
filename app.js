@@ -188,7 +188,7 @@ function mostra() {
 async function carrega() { D = await chama('dados'); calcula(); mostra(); }
 function entrada(msg) {
   $('nav').hidden = $('atualiza').hidden = true; $('quem').textContent = '';
-  app.innerHTML = `<div class="pag"><h1>Capina e roçagem de João Neiva, rua por rua</h1><form id="ent"><label for="cod">Código de acesso</label><input id="cod" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14"><p class="m">O código vem do gestor e serve uma vez. Depois, este celular entra direto.</p><p class="er" role="alert">${esc(msg || '')}</p><button class="b p g">Entrar</button></form></div>`;
+  app.innerHTML = `<div class="pag"><h1>Capina e roçagem de João Neiva, rua por rua</h1><form id="ent"><label for="cod">Código de acesso</label><input id="cod" autocomplete="off" inputmode="numeric" maxlength="12" style="font-size:26px;letter-spacing:.12em"><p class="m">São 8 números. O código serve uma vez. Depois, este celular entra direto.</p><p class="er" role="alert">${esc(msg || '')}</p><button class="b p g">Entrar</button></form></div>`;
 }
 async function inicia() { if (!guarda.get('lj_t')) return entrada(); app.innerHTML = '<p class="car">Carregando o mapa…</p>'; try { await carrega(); } catch (e) { if (e.sair) return entrada(e.message); app.innerHTML = `<div class="pag"><p class="er">${esc(e.message)}</p><button class="b p" id="denovo">Tentar de novo</button></div>`; } }
 /* Desliga o botão enquanto trabalha e mostra o erro perto dele. */
