@@ -13,7 +13,7 @@ let D = { hoje: new Date(Date.now() - 108e5).toISOString().slice(0, 10) }, E = {
 async function chama(a, p = {}) {
   let r;
   try { r = await (await fetch(API, { method: 'POST', body: JSON.stringify({ a, t: guarda.get('lj_t'), ...p }) })).json(); }
-  catch { throw new Error('Sem conexão. O que você preencheu continua aqui: tente de novo.'); }
+  catch { throw Object.assign(new Error('Sem conexão. O que você preencheu continua aqui: tente de novo.'), { rede: true }); }
   if (r.ok) return r.d;
   const e = new Error(r.erro); if (r.sair) { guarda.set('lj_t', null); e.sair = true; } throw e;
 }
@@ -49,15 +49,15 @@ const contorno = b => b.poly.length ? L.latLngBounds(b.poly.flat()) : null;
 const SEDE = [[-19.7655, -40.3945], [-19.7465, -40.3705]];
 function abreMapa() {
   const c = Object.fromEntries(Object.keys(SIT).map(k => [k, 0])); for (const b of GEO.bairros) c[E[b.id].s]++;
-  app.innerHTML = `<div class="tela"><div class="leg" role="group" aria-label="Situação dos bairros">${Object.entries(SIT).map(([k, [n, cor]]) => `<button data-filtro="${k}" aria-pressed="${filtro === k}" style="--c:${cor}"><b>${c[k]}</b>${n}</button>`).join('')}</div><div id="mapa" class="mapa"></div><div id="folha" class="folha" hidden></div></div>`;
-  const vista = M && M.v; M = { v: vista, areas: {}, ruas: L.layerGroup() };
+  app.innerHTML = `<div class="tela"><div class="leg" role="group" aria-label="Situação dos bairros">${Object.entries(SIT).map(([k, [n, cor]]) => `<button data-filtro="${k}" aria-pressed="${filtro === k}" style="--c:${cor}"><b>${c[k]}</b>${n}</button>`).join('')}</div><div class="mw"><div id="mapa" class="mapa"></div>${botaoEquipe()}</div><div id="folha" class="folha" hidden></div></div>`;
+  const vista = M && M.v; M = { v: vista, areas: {}, ruas: L.layerGroup(), pts: L.layerGroup() }; diaEq = '';
   const m = M.m = L.map('mapa', { zoomControl: false, zoomSnap: .5 }); m.attributionControl.setPrefix('Leaflet'); SAT().addTo(m); if (innerWidth > 899) L.control.zoom({ position: 'topleft' }).addTo(m);
   vista ? m.setView(vista[0], vista[1]) : m.fitBounds(SEDE);
   for (const b of GEO.bairros) if (b.poly.length) {
     const p = M.areas[b.id] = L.polygon(b.poly.map(q => [q]), { weight: 2, dashArray: b.ap ? '6 6' : null }).addTo(m).on('click', () => escolhe(b.id));
     p.bindTooltip(b.nome, { permanent: true, direction: 'center', className: 'nb' });
   }
-  M.ruas.addTo(m); m.on('moveend', () => { M.v = [m.getCenter(), m.getZoom()]; }); m.on('zoomend', pinta); pinta(); if (sel) folha(false);
+  M.ruas.addTo(m); M.pts.addTo(m); pintaEquipe(); m.on('moveend', () => { M.v = [m.getCenter(), m.getZoom()]; }); m.on('zoomend', pinta); pinta(); if (sel) folha(false);
 }
 /* O nome só aparece quando cabe dentro do bairro. */
 const cabe = (b, z) => { const q = contorno(b), l = M.m.project(q.getNorthEast(), z).x - M.m.project(q.getSouthWest(), z).x; return l > b.nome.length * 5.2; };
@@ -144,7 +144,7 @@ async function salvar(diz) {
 }
 
 /* ----- conferir ----- */
-function abreConferir() { const l = pendentes(); app.innerHTML = `<div class="pag"><h1>${l.length ? pl(l.length, 'serviço para conferir', 'serviços para conferir') : 'Nada para conferir'}</h1>${l.length ? '' : '<p class="m">Quando a encarregada lançar um serviço, ele aparece aqui.</p>'}${l.map(r => `<h2>${esc(nomeB(r.bairro))}</h2>${linhaReg(r)}`).join('')}</div>`; fotos(); }
+function abreConferir() { const l = pendentes(), ps = pontosPend(), n = l.length + ps.length; app.innerHTML = `<div class="pag"><h1>${n ? pl(n, 'serviço para conferir', 'serviços para conferir') : 'Nada para conferir'}</h1>${n ? '' : '<p class="m">Quando a encarregada lançar um serviço ou um roçador terminar, ele aparece aqui.</p>'}${ps.map(p => `<h2>Roçador · ${dBR(p.data)}</h2>${pontoHTML(p)}`).join('')}${l.map(r => `<h2>${esc(nomeB(r.bairro))}</h2>${linhaReg(r)}`).join('')}</div>`; fotos(); }
 
 /* ----- semana ----- */
 let sem = 0;
@@ -163,7 +163,7 @@ ${falta.length ? bl('Previsto e sem registro', falta.map(([b, l]) => li(b, dias(
 }
 
 /* ----- programação e ajustes ----- */
-const PAP = { gestor: 'Gestor', fiscal: 'Fiscal, confere', encarregada: 'Encarregada, lança', consulta: 'Só consulta' };
+const PAP = { gestor: 'Gestor', fiscal: 'Fiscal, confere', encarregada: 'Encarregada, lança', consulta: 'Só consulta', rocador: 'Roçador, foto ao começar e terminar' };
 function abreMais(cod) {
   const fut = D.programacao.filter(p => p.data >= D.hoje).sort((a, b) => a.data.localeCompare(b.data));
   app.innerHTML = `<div class="pag"><h1>${posso('consulta') ? 'Programação' : 'Programar serviço'}</h1>
@@ -172,7 +172,7 @@ ${posso('consulta') ? '' : `<label for="p-bairro">Bairro</label><select id="p-ba
 <h2>Próximos dias</h2>${fut.length ? fut.map(p => `<div class="it"><div><b>${dBR(p.data)} · ${esc(nomeB(p.bairro))}</b><br><span class="m">${esc(p.servicos.split('|').join(', '))}${p.local ? ' · ' + esc(p.local) : ''}</span></div>${posso('consulta') ? '' : `<button class="b r" data-desprog="${p.id}">Remover</button>`}</div>`).join('') : '<p class="m">Nada programado.</p>'}
 ${posso('gestor') ? `<h2>Prazo do ciclo</h2><p>Quantos dias o bairro pode ficar sem capina e roçagem. Passou disso, ele fica vermelho.</p><p class="m">${Object.keys(D.prazos).length ? ORD.filter(b => D.prazos[b.id]).map(b => `${esc(b.nome)}: ${D.prazos[b.id]} dias`).join(' · ') : 'Nenhum prazo definido.'}</p><div class="dois"><div><label for="z-b">Bairro</label><select id="z-b"><option value="*">Todos</option>${ORD.map(b => `<option value="${b.id}">${esc(b.nome)}</option>`).join('')}</select></div><div><label for="z-d">Dias</label><input id="z-d" inputmode="numeric"></div></div><p class="er" role="alert"></p><button class="b" id="prazo">Salvar prazo</button>
 <h2>Quem usa</h2>${cod ? `<p>Código de <b>${esc(cod.nome)}</b>. Vale por 3 dias e só uma vez.</p><div class="cod">${esc(cod.codigo)}</div><button class="b" id="copiacod" data-c="${esc(cod.codigo)}">Copiar código</button>` : ''}${D.pessoas.map(q => `<div class="it"><div><b>${esc(q.nome)}</b><br><span class="m">${PAP[q.papel]}${q.entrou ? '' : ' · ainda não entrou'}</span></div>${q.eu ? '' : `<button class="b" data-cod="${q.id}">Novo código</button><button class="b r" data-desliga="${q.id}">Desligar</button>`}</div>`).join('')}
-<details><summary>Dar acesso a outra pessoa</summary><label for="n-nome">Nome</label><input id="n-nome" maxlength="60"><label for="n-papel">O que faz</label><select id="n-papel">${['encarregada', 'fiscal', 'consulta'].map(k => `<option value="${k}">${PAP[k]}</option>`).join('')}</select><p class="er" role="alert"></p><button class="b p" id="pessoa">Criar acesso</button></details>` : ''}
+<details><summary>Dar acesso a outra pessoa</summary><label for="n-nome">Nome</label><input id="n-nome" maxlength="60"><label for="n-papel">O que faz</label><select id="n-papel">${['rocador', 'encarregada', 'fiscal', 'consulta'].map(k => `<option value="${k}">${PAP[k]}</option>`).join('')}</select><p class="er" role="alert"></p><button class="b p" id="pessoa">Criar acesso</button></details>` : ''}
 <h2>Seu acesso</h2><p>${esc(D.eu.nome)} · ${PAP[D.eu.papel]}</p><button class="b" id="sai">Sair deste celular</button><p class="er" role="alert"></p></div>`;
 }
 
@@ -180,17 +180,17 @@ ${posso('gestor') ? `<h2>Prazo do ciclo</h2><p>Quantos dias o bairro pode ficar 
 const IC = { mapa: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>', lancar: '<path d="M12 5v14M5 12h14"/>', conferir: '<path d="M4 12l5 5L20 6"/>', semana: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', mais: '<path d="M4 7h16M4 12h16M4 17h16"/>' };
 const TELAS = { mapa: ['Mapa', abreMapa], lancar: ['Lançar', abreLancar], conferir: ['Conferir', abreConferir], semana: ['Semana', abreSemana], mais: ['Programar', () => abreMais()] };
 function mostra() {
-  const ps = Object.keys(TELAS).filter(k => k === 'lancar' ? posso('gestor', 'encarregada') : k === 'conferir' ? posso('gestor', 'fiscal') : 1), n = pendentes().length; if (!ps.includes(tela)) tela = 'mapa';
+  const ps = Object.keys(TELAS).filter(k => k === 'lancar' ? posso('gestor', 'encarregada') : k === 'conferir' ? posso('gestor', 'fiscal') : 1), n = pendentes().length + pontosPend().length; if (!ps.includes(tela)) tela = 'mapa';
   $('nav').hidden = $('atualiza').hidden = false; $('quem').textContent = D.eu.nome;
   $('nav').innerHTML = ps.map(k => `<button data-tela="${k}" ${k === tela ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>${TELAS[k][0]}${k === 'conferir' && n ? `<i>${n}</i>` : ''}</button>`).join('');
   app.scrollTop = 0; TELAS[tela][1]();
 }
-async function carrega() { D = await chama('dados'); calcula(); mostra(); }
+async function carrega() { D = await chama('dados'); if (D.eu.papel === 'rocador') return abreRoc(); guarda.set('lj_eu', null); guarda.set('lj_meus', null); if (F && F.ponto) F = null; calcula(); mostra(); }
 function entrada(msg) {
-  $('nav').hidden = $('atualiza').hidden = true; $('quem').textContent = '';
+  guarda.set('lj_eu', null); $('nav').hidden = $('atualiza').hidden = true; $('quem').textContent = '';
   app.innerHTML = `<div class="pag"><h1>Capina e roçagem de João Neiva, rua por rua</h1><form id="ent"><label for="cod">Código de acesso</label><input id="cod" autocomplete="off" inputmode="numeric" maxlength="12" style="font-size:26px;letter-spacing:.12em"><p class="m">São 8 números. O código serve uma vez. Depois, este celular entra direto.</p><p class="er" role="alert">${esc(msg || '')}</p><button class="b p g">Entrar</button></form></div>`;
 }
-async function inicia() { if (!guarda.get('lj_t')) return entrada(); app.innerHTML = '<p class="car">Carregando o mapa…</p>'; try { await carrega(); } catch (e) { if (e.sair) return entrada(e.message); app.innerHTML = `<div class="pag"><p class="er">${esc(e.message)}</p><button class="b p" id="denovo">Tentar de novo</button></div>`; } }
+async function inicia() { if (!guarda.get('lj_t')) return entrada(); app.innerHTML = '<p class="car">Carregando…</p>'; try { await carrega(); } catch (e) { if (e.sair) return entrada(e.message); if (e.rede && rocSemRede()) return; app.innerHTML = `<div class="pag"><p class="er">${esc(e.message)}</p><button class="b p" id="denovo">Tentar de novo</button></div>`; } }
 /* Desliga o botão enquanto trabalha e mostra o erro perto dele. */
 async function faz(b, f) {
   const t = b.textContent, ers = [...app.querySelectorAll('.er')], er = $('er') && app.contains($('er')) ? $('er') : ers.find(x => b.compareDocumentPosition(x) & 4 && (b.parentNode === x.previousElementSibling || b.nextElementSibling === x)) || ers.filter(x => x.compareDocumentPosition(b) & 4).pop() || ers[0];
@@ -213,9 +213,9 @@ document.addEventListener('change', async e => {
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.form) return; const d = b.dataset, faca = (a, p, ok) => faz(b, async () => { const r = await chama(a, p); await carrega(); avisa(ok); return r; }); if (!d.t) d.t = b.textContent;
-  if (d.tela) { avisa(''); if (tela === 'lancar') lerForm(); tela = d.tela; if (tela !== 'mapa') sel = null; mostra(); }
+  if (d.tela) { avisa(''); if (tela === 'lancar') lerForm(); if (F && F.ponto) F = null; tela = d.tela; if (tela !== 'mapa') sel = null; mostra(); }
   else if (d.filtro) { filtro = filtro === d.filtro ? null : d.filtro; document.querySelectorAll('[data-filtro]').forEach(q => q.setAttribute('aria-pressed', q.dataset.filtro === filtro)); sel = null; $('folha').hidden = !filtro; if (filtro) listaSit(); pinta(); }
-  else if ('fecha' in d) { sel = null; $('folha').hidden = true; pinta(); }
+  else if ('fecha' in d) { sel = null; diaEq = ''; pintaEquipe(); $('folha').hidden = true; pinta(); }
   else if (d.ver) { tela = 'mapa'; filtro = null; sel = d.ver; mostra(); folha(true); pinta(); }
   else if ('lanca' in d) { novoForm(sel); tela = 'lancar'; mostra(); }
   else if (d.corrige) { novoForm('', D.registros.find(r => r.id === d.corrige)); tela = 'lancar'; mostra(); }
@@ -238,7 +238,7 @@ document.addEventListener('click', e => {
   else if (d.cod) faz(b, async () => { const r = await chama('novoCodigo', { id: d.cod }); abreMais({ nome: D.pessoas.find(q => q.id === d.cod).nome, codigo: r.codigo }); app.querySelector('.cod').scrollIntoView({ block: 'center' }); });
   else if (b.id === 'copiacod') copia(d.c);
   else if (d.desliga) { if (duasVezes(b, 'Desligar mesmo?')) faca('desligar', { id: d.desliga }, 'Acesso desligado.'); }
-  else if (b.id === 'sai') faz(b, async () => { await chama('sair'); guarda.set('lj_t', null); entrada(); });
+  else if (b.id === 'sai') faz(b, async () => { if (R.fila.length) throw new Error('Ainda há foto esperando para ser enviada. Envie antes de sair.'); await chama('sair'); ['lj_t', 'lj_eu', 'lj_meus'].forEach(k => guarda.set(k, null)); entrada(); });
   else if (b.id === 'atualiza') { if (tela === 'lancar') lerForm(); faz(b, async () => { await carrega(); avisa('Atualizado.'); }); }
   else if (b.id === 'denovo') inicia();
 });

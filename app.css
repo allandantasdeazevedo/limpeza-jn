@@ -43,5 +43,12 @@ input:not([type=checkbox]):not([type=file]),select,textarea{width:100%;min-heigh
 .cod{font:700 30px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.12em;background:#e5f3ea;border-radius:12px;padding:14px;text-align:center;margin:10px 0;overflow-wrap:anywhere}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
 .car{padding:40px 16px;text-align:center;color:var(--mut)}
-@media(min-width:900px){.folha{left:auto;right:16px;bottom:16px;top:78px;width:400px;max-height:none;border-radius:16px;height:fit-content;max-height:calc(100% - 94px)}nav{justify-content:center}nav button{max-width:150px}.mini{height:380px}}
+/* equipe */
+.mw{position:relative;min-height:0}.eq{position:absolute;z-index:800;top:10px;right:10px;min-height:44px;border:0;border-radius:10px;background:var(--mata);color:#fff;padding:0 14px;box-shadow:0 2px 8px #0005}
+.pin i,.bol{display:grid;place-content:center;width:30px;height:30px;border-radius:50%;border:2.5px solid #fff;color:#fff;font:700 14px system-ui;box-shadow:0 1px 5px #0008}.bol{display:inline-grid;width:22px;height:22px;font-size:12px;border:0;box-shadow:none;vertical-align:middle}.bol+.bol,.m .bol:nth-of-type(2){margin-left:10px}
+.falta{color:#a5231a;font-weight:700}
+.cam{margin:0;display:grid;justify-items:center;align-content:center;gap:4px;min-height:240px;border-radius:20px;background:var(--acao);color:#fff;cursor:pointer;text-align:center;padding:16px;position:relative}.cam.fim{background:#a5231a}.cam[aria-disabled]{opacity:.75}
+.cam svg{width:72px;height:72px}.cam b{font-size:34px;line-height:1.1}.cam span{font-weight:400}.cam input{position:absolute;opacity:0;width:1px;height:1px}.cam:focus-within{outline:4px solid var(--azul);outline-offset:3px}
+.esp{background:#fff4d1;border-radius:12px;padding:12px 14px;margin:14px 0}
+@media(min-width:900px){.eq{right:auto;left:60px}.folha{left:auto;right:16px;bottom:16px;top:78px;width:400px;max-height:none;border-radius:16px;height:fit-content;max-height:calc(100% - 94px)}nav{justify-content:center}nav button{max-width:150px}.mini{height:380px}}
 @media(prefers-reduced-motion:no-preference){.folha{animation:sobe .22s ease-out}@keyframes sobe{from{transform:translateY(24px);opacity:0}}}
